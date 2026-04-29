@@ -1,0 +1,97 @@
+# Default values for kasm-agent-vm Helm chart
+
+# Kasm configuration
+kasm:
+  # Manager service configuration
+  manager:
+    # Service name of the Kasm manager/proxy in the same namespace
+    serviceName: "kasm-proxy-default"
+    # Port for manager service (8443 for HTTPS proxy, 8181 for manager)
+    servicePort: 8443
+
+  # Secret containing the manager token
+  secretName: "kasm-secrets"
+  # Key in the secret containing the manager registration token
+  tokenKey: "manager-token"
+
+  # Version of Kasm to install on the agent
+  version: "1.18.1"
+
+# VirtualMachine configuration
+vm:
+  # Name of the virtual machine
+  name: "kasm-agent-vm"
+
+  # Number of agent VMs to deploy
+  replicas: 1
+
+  # VM resources
+  resources:
+    cpu: 4
+    memory: "8Gi"
+
+  # Disk configuration
+  disk:
+    size: "50Gi"
+    storageClass: ""  # Leave empty for default storage class
+
+  # RHEL image configuration
+  image:
+    # Option 1: Use DataSource reference (RECOMMENDED for OpenShift Virtualization)
+    # DataSources are managed by OpenShift and provide boot source references
+    dataSource:
+      enabled: true
+      kind: "DataSource"
+      name: "rhel9"
+      namespace: "openshift-virtualization-os-images"
+
+    # Option 2: Use a PVC directly
+    pvc:
+      enabled: false
+      name: "rhel9-base"
+      namespace: "openshift-virtualization-os-images"
+
+    # Option 3: Use a registry image
+    registry:
+      enabled: false
+      url: ""
+      pullMethod: ""  # node or pod
+
+    # Option 4: Use HTTP source
+    http:
+      enabled: false
+      url: "https://access.redhat.com/downloads/content/479/ver=/rhel---9/9.3/x86_64/product-software"  # Replace with actual URL
+
+    # Option 5: Use containerDisk (not recommended for production)
+    containerDisk:
+      enabled: false
+      image: "quay.io/containerdisks/rhel:9"
+
+  # Cloud-init user configuration
+  user:
+    name: "cloud-user"
+    # SSH public key for access (optional)
+    sshAuthorizedKeys: []
+    # - "ssh-rsa AAAA..."
+
+  # Network configuration
+  network:
+    # Use pod networking (masquerade) or bridge
+    type: "masquerade"  # or "bridge"
+    # If using bridge, specify the network attachment definition
+    # networkAttachmentDefinition: "kasm-network"
+
+# Namespace where VMs will be deployed
+# If empty, uses the release namespace
+namespace: ""
+
+# Node selector for VM placement
+nodeSelector: {}
+# Example:
+#   kubernetes.io/hostname: worker-node-1
+
+# Tolerations for VM placement
+tolerations: []
+
+# Affinity rules for VM placement
+affinity: {}

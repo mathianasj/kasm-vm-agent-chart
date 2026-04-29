@@ -1,0 +1,36 @@
+name: Lint Helm Charts
+
+on:
+  pull_request:
+    paths:
+      - 'kasm-agent-vm-chart/**'
+      - '.github/workflows/lint-chart.yaml'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Set up chart-testing
+        uses: helm/chart-testing-action@v2.6.1
+
+      - name: Run chart-testing (lint)
+        run: ct lint --charts kasm-agent-vm-chart --config .github/ct.yaml
+
+      - name: Run Helm lint
+        run: |
+          helm lint kasm-agent-vm-chart/

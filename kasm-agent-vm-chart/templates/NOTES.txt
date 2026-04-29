@@ -1,0 +1,109 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Your Kasm Agent VM(s) are being deployed in the {{ include "kasm-agent-vm.namespace" . }} namespace.
+
+═══════════════════════════════════════════════════════════════
+
+DEPLOYMENT INFORMATION:
+
+  Release Name:    {{ .Release.Name }}
+  Chart Version:   {{ .Chart.Version }}
+  App Version:     {{ .Chart.AppVersion }}
+  Namespace:       {{ include "kasm-agent-vm.namespace" . }}
+  VM Name(s):      {{ .Values.vm.name }}{{ if gt (int .Values.vm.replicas) 1 }}-0 through {{ .Values.vm.name }}-{{ sub (int .Values.vm.replicas) 1 }}{{ end }}
+  Replicas:        {{ .Values.vm.replicas }}
+
+═══════════════════════════════════════════════════════════════
+
+WHAT'S HAPPENING:
+
+1. ✓ Token Injector Job is running to prepare cloud-init with the manager token
+2. ⏳ VirtualMachine(s) are being created and will start automatically
+3. ⏳ Cloud-init will download and install Kasm Agent {{ .Values.kasm.version }}
+4. ⏳ Agent will connect to: {{ include "kasm-agent-vm.managerHostname" . }}
+
+This process typically takes 5-10 minutes.
+
+═══════════════════════════════════════════════════════════════
+
+MONITORING PROGRESS:
+
+Check VM status:
+  kubectl get vms -n {{ include "kasm-agent-vm.namespace" . }}
+  kubectl get vmi -n {{ include "kasm-agent-vm.namespace" . }}
+
+Check token injector job:
+  kubectl get job {{ include "kasm-agent-vm.fullname" . }}-token-injector -n {{ include "kasm-agent-vm.namespace" . }}
+  kubectl logs job/{{ include "kasm-agent-vm.fullname" . }}-token-injector -n {{ include "kasm-agent-vm.namespace" . }}
+
+Watch VM creation:
+  watch kubectl get vms,vmis -n {{ include "kasm-agent-vm.namespace" . }}
+
+═══════════════════════════════════════════════════════════════
+
+ACCESSING THE VM:
+
+{{- if .Values.vm.user.sshAuthorizedKeys }}
+
+Get VM IP address:
+  kubectl get vmi -n {{ include "kasm-agent-vm.namespace" . }} -o wide
+
+SSH into the VM:
+  ssh {{ .Values.vm.user.name }}@<VM-IP>
+
+View installation logs:
+  ssh {{ .Values.vm.user.name }}@<VM-IP> "sudo cat /var/log/kasm-agent-install.log"
+{{- else }}
+
+Use virtctl to access the console:
+  virtctl console {{ .Values.vm.name }} -n {{ include "kasm-agent-vm.namespace" . }}
+
+Or use the OpenShift Console:
+  Virtualization → VirtualMachines → {{ .Values.vm.name }} → Console
+{{- end }}
+
+═══════════════════════════════════════════════════════════════
+
+ENABLING THE AGENT IN KASM:
+
+After the agent is installed (5-10 minutes), you need to enable it:
+
+1. Log into the Kasm admin UI
+   {{- if .Values.route }}
+   {{ .Values.route.host }}
+   {{- else }}
+   (Use your Kasm route URL)
+   {{- end }}
+
+2. Navigate to: Infrastructure → Docker Agents
+
+3. Locate the new agent(s) by IP address
+
+4. Click the menu (⋮) → Edit
+
+5. Ensure "Enabled" is checked
+
+6. Click "Save"
+
+═══════════════════════════════════════════════════════════════
+
+TROUBLESHOOTING:
+
+If the VM doesn't start:
+  kubectl describe vm {{ .Values.vm.name }} -n {{ include "kasm-agent-vm.namespace" . }}
+  kubectl get pvc -n {{ include "kasm-agent-vm.namespace" . }}
+
+If the agent doesn't appear in Kasm:
+  - Check installation logs (see "ACCESSING THE VM" above)
+  - Verify network connectivity from VM to Kasm manager
+  - Ensure the manager token is correct
+
+View all resources:
+  kubectl get all,vms,vmis,pvc,secrets,configmaps -l app.kubernetes.io/instance={{ .Release.Name }} -n {{ include "kasm-agent-vm.namespace" . }}
+
+═══════════════════════════════════════════════════════════════
+
+For more information, see the chart README:
+  https://github.com/yourusername/kasm-agent-vm-chart
+
+Happy virtualizing! 🚀

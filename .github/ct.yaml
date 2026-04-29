@@ -1,0 +1,8 @@
+# Chart Testing Configuration
+remote: origin
+target-branch: master
+chart-dirs:
+  - .
+chart-repos:
+  - kasm-openshift=https://mathianasj.github.io/kasm-openshift/
+validate-maintainers: false

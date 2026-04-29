@@ -1,0 +1,106 @@
+# Example values file for Kasm Agent VM Helm Chart
+# Copy this file and customize for your environment
+
+# Kasm configuration
+kasm:
+  manager:
+    # The Kasm manager/proxy service name in the same namespace
+    serviceName: "kasm-proxy-default"
+    # Port for the manager service
+    servicePort: 8443
+
+    # If using an external Kasm manager, uncomment and set:
+    # externalHostname: "kasm.example.com:443"
+
+  # Secret containing the manager registration token
+  secretName: "kasm-secrets"
+  tokenKey: "manager-token"
+
+  # Kasm version to install (must match your Kasm deployment)
+  version: "1.18.1"
+
+# VirtualMachine configuration
+vm:
+  # Name prefix for the VMs
+  name: "kasm-agent"
+
+  # Number of agent VMs to deploy
+  replicas: 2
+
+  # VM resources
+  resources:
+    cpu: 4
+    memory: "8Gi"
+
+  # Disk configuration
+  disk:
+    size: "50Gi"
+    # Specify a storage class (leave empty for default)
+    storageClass: "ocs-storagecluster-ceph-rbd"
+
+  # VM image source - Choose ONE of the following options:
+
+  # Option 1: Use DataSource reference (RECOMMENDED for OpenShift Virtualization)
+  image:
+    dataSource:
+      enabled: true
+      kind: "DataSource"
+      name: "rhel9"
+      namespace: "openshift-virtualization-os-images"
+
+    # Disable other options
+    pvc:
+      enabled: false
+    http:
+      enabled: false
+    registry:
+      enabled: false
+    containerDisk:
+      enabled: false
+
+  # Cloud user configuration
+  user:
+    name: "cloud-user"
+    # Add your SSH public keys for access
+    sshAuthorizedKeys:
+      - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC... your-public-key"
+
+  # Network configuration
+  network:
+    # Use masquerade (NAT) for pod networking
+    type: "masquerade"
+
+    # For bridge networking, uncomment:
+    # type: "bridge"
+    # networkAttachmentDefinition: "kasm-network"
+
+# Namespace (leave empty to use release namespace)
+namespace: ""
+
+# Cluster domain (usually cluster.local)
+clusterDomain: "cluster.local"
+
+# Node placement (optional)
+nodeSelector:
+  # Example: pin to worker nodes
+  node-role.kubernetes.io/worker: ""
+
+# Tolerations (optional)
+tolerations: []
+# Example:
+# - key: "dedicated"
+#   operator: "Equal"
+#   value: "kasm-agents"
+#   effect: "NoSchedule"
+
+# Affinity rules (optional)
+affinity: {}
+# Example: spread agents across nodes
+# podAntiAffinity:
+#   preferredDuringSchedulingIgnoredDuringExecution:
+#   - weight: 100
+#     podAffinityTerm:
+#       labelSelector:
+#         matchLabels:
+#           app.kubernetes.io/component: kasm-agent
+#       topologyKey: kubernetes.io/hostname

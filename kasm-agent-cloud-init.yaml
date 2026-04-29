@@ -1,0 +1,95 @@
+#cloud-config
+# Kasm Workspaces Agent Server Cloud-Init Configuration
+#
+# Before deploying, replace the following placeholders:
+# - MANAGER_HOSTNAME: IP/hostname of the Kasm Web App Server (must be reachable on port 443)
+# - MANAGER_TOKEN: The service registration token generated during database installation
+# - AGENT_HOSTNAME: This agent server's IP/hostname (resolvable by Web App Server)
+
+write_files:
+  - path: /tmp/install-kasm-agent.sh
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      set -e
+
+      # Configuration variables
+      MANAGER_HOSTNAME="${MANAGER_HOSTNAME}"
+      MANAGER_TOKEN="${MANAGER_TOKEN}"
+      AGENT_HOSTNAME="${AGENT_HOSTNAME}"
+      KASM_VERSION="1.17.0.7f020d"
+
+      # Verify required variables are set
+      if [ -z "$MANAGER_HOSTNAME" ] || [ -z "$MANAGER_TOKEN" ] || [ -z "$AGENT_HOSTNAME" ]; then
+        echo "ERROR: MANAGER_HOSTNAME, MANAGER_TOKEN, and AGENT_HOSTNAME must be set"
+        exit 1
+      fi
+
+      # Log function
+      log() {
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a /var/log/kasm-agent-install.log
+      }
+
+      log "Starting Kasm Agent installation..."
+      log "Manager Hostname: $MANAGER_HOSTNAME"
+      log "Agent Hostname: $AGENT_HOSTNAME"
+
+      # Verify connectivity to manager
+      log "Verifying connectivity to manager on port 443..."
+      if ! timeout 10 bash -c "cat < /dev/null > /dev/tcp/$MANAGER_HOSTNAME/443"; then
+        log "WARNING: Cannot connect to $MANAGER_HOSTNAME:443"
+      else
+        log "Successfully verified connectivity to manager"
+      fi
+
+      # Download Kasm release
+      log "Downloading Kasm Workspaces release $KASM_VERSION..."
+      cd /tmp
+      curl -O "https://kasm-static-content.s3.amazonaws.com/kasm_release_${KASM_VERSION}.tar.gz"
+
+      # Extract release
+      log "Extracting Kasm release..."
+      tar -xf "kasm_release_${KASM_VERSION}.tar.gz"
+
+      # Install Kasm Agent
+      log "Installing Kasm Agent..."
+      bash kasm_release/install.sh --role agent \
+        --public-hostname "$AGENT_HOSTNAME" \
+        --manager-hostname "$MANAGER_HOSTNAME" \
+        --manager-token "$MANAGER_TOKEN" \
+        2>&1 | tee -a /var/log/kasm-agent-install.log
+
+      log "Kasm Agent installation completed!"
+      log "Next steps:"
+      log "1. Access the Kasm administrative UI"
+      log "2. Navigate to Infrastructure > Docker Agents"
+      log "3. Locate this agent and enable it"
+
+runcmd:
+  # Update system packages
+  - echo "Updating system packages..." | tee /var/log/kasm-agent-install.log
+  - apt-get update -y || yum update -y
+
+  # Set environment variables for the installation script
+  # These should be customized or passed via user-data
+  - export MANAGER_HOSTNAME="${MANAGER_HOSTNAME:-}"
+  - export MANAGER_TOKEN="${MANAGER_TOKEN:-}"
+  - export AGENT_HOSTNAME="${AGENT_HOSTNAME:-$(hostname -I | awk '{print $1}')}"
+
+  # Run the installation script
+  - /tmp/install-kasm-agent.sh
+
+# Optional: Set hostname
+# hostname: kasm-agent-01
+# fqdn: kasm-agent-01.example.com
+
+# Optional: Configure SSH for administration
+# ssh_authorized_keys:
+#   - ssh-rsa AAAA... your-key-here
+
+# Optional: Set timezone
+# timezone: America/New_York
+
+# Output logs
+output:
+  all: '| tee -a /var/log/cloud-init-output.log'

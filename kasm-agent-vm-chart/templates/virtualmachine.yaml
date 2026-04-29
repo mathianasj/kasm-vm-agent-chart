@@ -1,0 +1,117 @@
+{{- $vmName := .Values.vm.name -}}
+{{- $namespace := include "kasm-agent-vm.namespace" . -}}
+{{- range $i := until (int .Values.vm.replicas) }}
+---
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "kasm-agent-vm.labels" $ | nindent 4 }}
+    vm.kubevirt.io/name: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}
+    app.kubernetes.io/component: kasm-agent
+  annotations:
+    description: "Kasm Workspaces Agent VM"
+spec:
+  running: true
+  template:
+    metadata:
+      labels:
+        {{- include "kasm-agent-vm.selectorLabels" $ | nindent 8 }}
+        kubevirt.io/domain: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}
+        vm.kubevirt.io/name: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}
+        app.kubernetes.io/component: kasm-agent
+    spec:
+      {{- with $.Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      domain:
+        cpu:
+          cores: {{ $.Values.vm.resources.cpu }}
+        memory:
+          guest: {{ $.Values.vm.resources.memory }}
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            {{- if eq $.Values.vm.network.type "masquerade" }}
+            masquerade: {}
+            {{- else if eq $.Values.vm.network.type "bridge" }}
+            bridge: {}
+            {{- end }}
+        resources:
+          requests:
+            memory: {{ $.Values.vm.resources.memory }}
+      networks:
+      - name: default
+        {{- if eq $.Values.vm.network.type "masquerade" }}
+        pod: {}
+        {{- else if eq $.Values.vm.network.type "bridge" }}
+        multus:
+          networkName: {{ $.Values.vm.network.networkAttachmentDefinition }}
+        {{- end }}
+      volumes:
+      - name: rootdisk
+        dataVolume:
+          name: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}-rootdisk
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          secretRef:
+            name: {{ $vmName }}-cloudinit-final
+  dataVolumeTemplates:
+  - metadata:
+      name: {{ $vmName }}{{ if gt (int $.Values.vm.replicas) 1 }}-{{ $i }}{{ end }}-rootdisk
+      labels:
+        {{- include "kasm-agent-vm.labels" $ | nindent 8 }}
+    spec:
+      {{- if $.Values.vm.disk.storageClass }}
+      storageClassName: {{ $.Values.vm.disk.storageClass }}
+      {{- end }}
+      {{- if $.Values.vm.image.dataSource.enabled }}
+      sourceRef:
+        kind: {{ $.Values.vm.image.dataSource.kind }}
+        name: {{ $.Values.vm.image.dataSource.name }}
+        namespace: {{ $.Values.vm.image.dataSource.namespace }}
+      {{- else }}
+      source:
+        {{- if $.Values.vm.image.pvc.enabled }}
+        pvc:
+          name: {{ $.Values.vm.image.pvc.name }}
+          namespace: {{ $.Values.vm.image.pvc.namespace }}
+        {{- else if $.Values.vm.image.http.enabled }}
+        http:
+          url: {{ $.Values.vm.image.http.url }}
+        {{- else if $.Values.vm.image.registry.enabled }}
+        registry:
+          url: {{ $.Values.vm.image.registry.url }}
+          {{- if $.Values.vm.image.registry.pullMethod }}
+          pullMethod: {{ $.Values.vm.image.registry.pullMethod }}
+          {{- end }}
+        {{- else if $.Values.vm.image.containerDisk.enabled }}
+        registry:
+          url: "docker://{{ $.Values.vm.image.containerDisk.image }}"
+        {{- end }}
+      {{- end }}
+      pvc:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ $.Values.vm.disk.size }}
+{{- end }}

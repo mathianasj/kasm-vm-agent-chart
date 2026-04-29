@@ -1,0 +1,85 @@
+{{- $vmName := .Values.vm.name -}}
+{{- $namespace := include "kasm-agent-vm.namespace" . -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kasm-agent-vm.fullname" . }}-token-injector
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "kasm-agent-vm.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "kasm-agent-vm.selectorLabels" . | nindent 8 }}
+        job: token-injector
+    spec:
+      serviceAccountName: {{ include "kasm-agent-vm.fullname" . }}-sa
+      restartPolicy: OnFailure
+      containers:
+      - name: token-injector
+        image: registry.redhat.io/openshift4/ose-cli:latest
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+
+          echo "Reading manager token from secret..."
+          MANAGER_TOKEN=$(cat /var/run/secrets/kasm/manager-token)
+
+          if [ -z "$MANAGER_TOKEN" ]; then
+            echo "ERROR: Manager token is empty"
+            exit 1
+          fi
+
+          echo "Manager token retrieved successfully (length: ${#MANAGER_TOKEN})"
+
+          echo "Reading cloud-init template..."
+          CLOUDINIT_DATA=$(cat /tmp/cloudinit-template/userdata)
+
+          echo "Injecting manager token into cloud-init..."
+          CLOUDINIT_FINAL="${CLOUDINIT_DATA//\{\{MANAGER_TOKEN\}\}/$MANAGER_TOKEN}"
+
+          echo "Creating final cloud-init Secret..."
+          # Base64 encode the cloud-init data
+          CLOUDINIT_BASE64=$(echo "$CLOUDINIT_FINAL" | base64 -w 0)
+
+          cat <<EOF | kubectl apply -f -
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: {{ $vmName }}-cloudinit-final
+            namespace: {{ $namespace }}
+            labels:
+              {{- include "kasm-agent-vm.labels" . | nindent 14 }}
+              config-type: cloudinit-final
+          type: Opaque
+          data:
+            userdata: $CLOUDINIT_BASE64
+          EOF
+
+          echo "Cloud-init Secret created successfully"
+        volumeMounts:
+        - name: kasm-secret
+          mountPath: /var/run/secrets/kasm
+          readOnly: true
+        - name: cloudinit-template
+          mountPath: /tmp/cloudinit-template
+          readOnly: true
+      volumes:
+      - name: kasm-secret
+        secret:
+          secretName: {{ .Values.kasm.secretName }}
+          items:
+          - key: {{ .Values.kasm.tokenKey }}
+            path: manager-token
+      - name: cloudinit-template
+        configMap:
+          name: {{ include "kasm-agent-vm.fullname" . }}-cloudinit

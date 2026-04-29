@@ -1,0 +1,13 @@
+apiVersion: v2
+name: kasm-agent-vm
+description: Helm chart for deploying Kasm Agent on OpenShift Virtualization
+type: application
+version: 1.0.0
+appVersion: "1.18.1"
+keywords:
+  - kasm
+  - virtualization
+  - kubevirt
+  - openshift
+maintainers:
+  - name: OpenShift User

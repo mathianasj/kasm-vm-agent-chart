@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.bak
+*~
+
+# Helm
+*.tgz
+.cr-release-packages/
+.cr-index/
+
+# Temporary files
+*.tmp
+.helmignore.bak
+
+# Local values files (may contain secrets)
+*-local.yaml
+secrets*.yaml
